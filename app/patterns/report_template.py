@@ -285,7 +285,7 @@ class HtmlReportGenerator(BaseReportGenerator):
         footer: str,
     ) -> str:
         return (
-            "<!doctype html><html lang='tr'><head><meta charset='utf-8'>"
+            "<!DOCTYPE html><html lang='tr'><head><meta charset='utf-8'>"
             "<style>body{font-family:Arial,sans-serif;max-width:860px;margin:32px auto;line-height:1.5;}"
             "table{border-collapse:collapse;width:100%;max-width:680px;}th{text-align:left;background:#f4f6f8;}</style>"
             "</head><body>"
