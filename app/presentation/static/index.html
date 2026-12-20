@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NTN Simülasyon Stüdyosu — LEO / MEO</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: #0f1a2e;
+      --panel-2: #15233d;
+      --border: #243656;
+      --text: #e6eefc;
+      --muted: #8fa4c7;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #f43f5e;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #112447 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: rgba(15, 26, 46, 0.92);
+      backdrop-filter: blur(10px);
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .orbit-dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 12px var(--accent-2);
+    }
+    header h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
+    header p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .badges { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .badge.ok {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+    .container {
+      max-width: 1400px;
+      margin: 22px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+    }
+    .card {
+      background: linear-gradient(180deg, var(--panel) 0%, #0c1526 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+    .card h2 { margin: 0; font-size: 15px; color: var(--text); }
+    .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .preset-btn {
+      margin: 0;
+      padding: 7px 6px;
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+    label { display: block; font-size: 12px; color: var(--muted); margin-top: 10px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    .run-btn {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #0284c7, #0ea5e9);
+      color: white;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.3);
+    }
+    .run-btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .run-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kpi {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      height: 3px;
+      background: var(--accent);
+      opacity: 0.65;
+    }
+    .kpi.warn::after { background: var(--warn); }
+    .kpi.ok::after { background: var(--accent-2); }
+    .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi .val { font-size: 21px; font-weight: 700; margin-top: 6px; color: var(--text); }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .progress-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 13px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0ea5e9, #22c55e);
+      transition: width 0.25s ease;
+    }
+    .split-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 14px; }
+    .charts-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; margin-top: 14px; }
+    canvas {
+      width: 100%;
+      height: 235px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .events-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 165px;
+      overflow-y: auto;
+      font-size: 12px;
+      font-family: Consolas, monospace;
+    }
+    .ev-item { padding: 5px 4px; border-bottom: 1px solid #152238; }
+    .ev-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-right: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+    }
+    .ev-tag.ho { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .ev-tag.done { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+    table.cmp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: var(--bg);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    table.cmp-table th, table.cmp-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #16243d;
+      text-align: left;
+    }
+    table.cmp-table th { background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    table.cmp-table tr:last-child td { border-bottom: none; }
+    .run-row {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .run-row.active-run {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .link-btn {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 8px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .meta-pill {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+    }
+    @media (max-width: 1150px) {
+      .container { grid-template-columns: 1fr; }
+      .kpis, .charts-grid, .split-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="orbit-dot"></div>
+      <div>
+        <h1>LEO / MEO NTN Simülasyon Stüdyosu</h1>
+        <p>Katmanlı & Port-Adapter Mimari • Deterministik Sözleşme v1.0.0 • Asenkron Kuyruk & Observer</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge ok" id="engineBadge">Motor Kontrol Ediliyor...</span>
+      <span class="badge" id="contractBadge">Schema v1.0.0</span>
+    </div>
+  </header>
+
+  <div class="container">
+    <div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Senaryo Yapılandırıcı (Builder)</h2>
+        </div>
+        <div class="presets">
+          <button type="button" class="preset-btn" onclick="applyPreset('leo_rain')">LEO Yağmur</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('meo_high')">MEO 10000km</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('ho_demo')">Handover Demo</button>
+        </div>
+
+        <label>Senaryo Kodu</label>
+        <input id="scenarioId" value="SCN-LEO-KSM" />
+
+        <label>Benzerlik Motoru (Adapter)</label>
+        <select id="engineType">
+          <option value="mock">Mock Motor (Bağımsız & Hızlı)</option>
+          <option value="matlab">MATLAB Motoru (Engine Adapter)</option>
+        </select>
+
+        <label>Yörünge Stratejisi (Strategy)</label>
+        <select id="orbitType" onchange="syncAltitudeHint()">
+          <option value="LEO">LEO (Alçak Dünya Yörüngesi)</option>
+          <option value="MEO">MEO (Orta Dünya Yörüngesi)</option>
+        </select>
+
+        <label>Yörünge İrtifası (km)</label>
+        <input id="altitudeKm" type="number" value="600" onchange="syncAltitudeHint()" />
+
+        <label>Kanal Modeli Stratejisi (Strategy)</label>
+        <select id="channelModel">
+          <option value="ITU-R_P618">ITU-R_P618 (Atmosferik & Yağmur)</option>
+          <option value="ITU-R_P681">ITU-R_P681 (Kara Gölgeleme)</option>
+          <option value="3GPP_NTN_RICIAN">3GPP_NTN_RICIAN (3GPP NTN Rician)</option>
+          <option value="AWGN">AWGN (Temel Gürültü)</option>
+        </select>
+
+        <label>Yağış Hızı (mm/saat) & Handover Histerezisi (dB)</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <input id="rainRate" type="number" value="6.0" step="0.5" title="Yağış Hızı (mm/saat)" />
+          <input id="hysteresisDb" type="number" value="1.5" step="0.5" title="Handover Histerezisi (dB)" />
+        </div>
+
+        <label>Simülasyon Süresi (sn) & Zaman Adımı (sn)</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <input id="durationSec" type="number" value="300" />
+          <input id="timeStepSec" type="number" value="10" />
+        </div>
+
+        <label>Deterministik Tohum (Seed)</label>
+        <input id="seed" type="number" value="42" />
+
+        <button type="button" class="run-btn" id="runBtn" onclick="runSim()">Simülasyonu Kuyruğa Gönder</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>LEO vs. MEO Canlı Karşılaştırma</h2>
+        </div>
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Metrik</th>
+              <th>Son LEO</th>
+              <th>Son MEO</th>
+            </tr>
+          </thead>
+          <tbody id="leoMeoCompareBody">
+            <tr><td>Ort. Gecikme</td><td>-</td><td>-</td></tr>
+            <tr><td>Maks. Doppler</td><td>-</td><td>-</td></tr>
+            <tr><td>Ort. SNR</td><td>-</td><td>-</td></tr>
+            <tr><td>Handover</td><td>-</td><td>-</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Asenkron İş Kuyruğu & Canlı Olay Akışı (Observer / Pub-Sub)</h2>
+          <span class="badge" id="jobStateBadge">BEKLEMEDE</span>
+        </div>
+        <div id="jobStatusText">Henüz çalıştırılmış iş yok. Parametre seçip kuyruğa gönderebilirsin.</div>
+        <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="meta-pill" id="reproMeta">Seed: - • Scenario Hash: - • Run ID: -</div>
+
+        <div class="split-2">
+          <div>
+            <label style="margin-top:0;">Canlı Olay Günlüğü (progress / handover / job_completed)</label>
+            <div class="events-box" id="eventsBox"></div>
+          </div>
+          <div>
+            <label style="margin-top:0;">El Değiştirme (Handover) Olayları</label>
+            <div class="events-box" id="handoverBox">Henüz handover olayı kaydedilmedi.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="telemetryCard">
+        <div class="card-header">
+          <h2>Telemetri Özeti, Uydu Radarı ve Zaman Serisi Grafikleri</h2>
+          <span class="badge" id="activeRunBadge">Koşu: -</span>
+        </div>
+        <div class="kpis">
+          <div class="kpi ok">
+            <div class="lbl">Kapsama Oranı</div>
+            <div class="val" id="kpiCov">-</div>
+            <div class="sub">Minimum yükseliş açısı üstü</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Ortalama SNR</div>
+            <div class="val" id="kpiSnr">-</div>
+            <div class="sub" id="kpiSnrRange">Min / Max: -</div>
+          </div>
+          <div class="kpi warn">
+            <div class="lbl">Ort. Yayılım Gecikmesi</div>
+            <div class="val" id="kpiDelay">-</div>
+            <div class="sub" id="kpiDoppler">Maks. Doppler: -</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Toplam Handover</div>
+            <div class="val" id="kpiHo">-</div>
+            <div class="sub">Uydu geçiş sayısı</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <canvas id="radarCanvas" width="420" height="235"></canvas>
+          <canvas id="snrChart" width="460" height="235"></canvas>
+          <canvas id="delayChart" width="460" height="235"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Kayıtlı Çalıştırmalar & Raporlar (Repository + Template Method)</h2>
+          <button type="button" class="preset-btn" onclick="loadRuns()">Listeyi Yenile</button>
+        </div>
+        <div id="runsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeJobId = null;
+    let selectedRunId = null;
+    let radarState = {
+      orbit: 'LEO',
+      altitudeKm: 600,
+      handovers: 0,
+      activeSat: 'LEO-SAT-033',
+      phase: 0,
+      hoPulse: 0
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function syncAltitudeHint() {
+      const orbit = document.getElementById('orbitType').value;
+      const altInput = document.getElementById('altitudeKm');
+      if (orbit === 'LEO' && Number(altInput.value) > 2000) altInput.value = 600;
+      if (orbit === 'MEO' && Number(altInput.value) < 2000) altInput.value = 10000;
+      radarState.orbit = orbit;
+      radarState.altitudeKm = Number(altInput.value) || (orbit === 'LEO' ? 600 : 10000);
+    }
+
+    function applyPreset(name) {
+      if (name === 'leo_rain') {
+        document.getElementById('scenarioId').value = 'SCN-LEO-RAIN';
+        document.getElementById('orbitType').value = 'LEO';
+        document.getElementById('altitudeKm').value = 600;
+        document.getElementById('channelModel').value = 'ITU-R_P618';
+        document.getElementById('rainRate').value = 18.0;
+        document.getElementById('hysteresisDb').value = 2.0;
+        document.getElementById('seed').value = 42;
+      } else if (name === 'meo_high') {
+        document.getElementById('scenarioId').value = 'SCN-MEO-10K';
+        document.getElementById('orbitType').value = 'MEO';
+        document.getElementById('altitudeKm').value = 10000;
+        document.getElementById('channelModel').value = '3GPP_NTN_RICIAN';
+        document.getElementById('rainRate').value = 4.0;
+        document.getElementById('hysteresisDb').value = 2.5;
+        document.getElementById('seed').value = 42;
+      } else if (name === 'ho_demo') {
+        document.getElementById('scenarioId').value = 'SCN-LEO-HO';
+        document.getElementById('orbitType').value = 'LEO';
+        document.getElementById('altitudeKm').value = 550;
+        document.getElementById('channelModel').value = 'ITU-R_P681';
+        document.getElementById('rainRate').value = 2.0;
+        document.getElementById('hysteresisDb').value = 0.5;
+        document.getElementById('durationSec').value = 480;
+        document.getElementById('seed').value = 101;
+      }
+      syncAltitudeHint();
+    }
+
+    async function checkEngines() {
+      const r = await fetch('/api/engines');
+      const d = await r.json();
+      const badge = document.getElementById('engineBadge');
+      badge.textContent = d.matlab.available
+        ? 'MATLAB + Mock Motor Hazır'
+        : 'Mock Motor Aktif • MATLAB Opsiyonel';
+    }
+
+    async function runSim() {
+      syncAltitudeHint();
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true;
+
+      try {
+        const payload = {
+          scenario_id: document.getElementById('scenarioId').value,
+          scenario_name: document.getElementById('scenarioId').value,
+          engine_type: document.getElementById('engineType').value,
+          orbit_type: document.getElementById('orbitType').value,
+          altitude_km: parseFloat(document.getElementById('altitudeKm').value),
+          channel_model: document.getElementById('channelModel').value,
+          rain_rate_mm_hr: parseFloat(document.getElementById('rainRate').value),
+          handover_hysteresis_db: parseFloat(document.getElementById('hysteresisDb').value),
+          duration_sec: parseInt(document.getElementById('durationSec').value, 10),
+          time_step_sec: parseInt(document.getElementById('timeStepSec').value, 10),
+          seed: parseInt(document.getElementById('seed').value, 10)
+        };
+
+        const res = await fetch('/api/simulations/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || 'Simülasyon başlatılamadı');
+          btn.disabled = false;
+          return;
+        }
+
+        activeJobId = data.job_id;
+        document.getElementById('jobStateBadge').textContent = 'KUYRUKTA';
+        document.getElementById('reproMeta').textContent =
+          `Seed: ${data.seed} • Scenario Hash: ${data.scenario_hash} • Job: ${data.job_id}`;
+        pollJob();
+      } catch (err) {
+        btn.disabled = false;
+        alert('İstek gönderilirken hata oluştu.');
+      }
+    }
+
+    async function pollJob() {
+      if (!activeJobId) return;
+      const r = await fetch(`/api/jobs/${activeJobId}`);
+      const job = await r.json();
+      document.getElementById('jobStateBadge').textContent = job.status;
+      document.getElementById('jobStatusText').textContent =
+        `İş: ${job.job_id} | Durum: ${job.status} | ${job.message} (${job.progress_pct}%)`;
+      document.getElementById('progressBar').style.width = `${job.progress_pct}%`;
+
+      await loadEvents();
+
+      if (job.status === 'COMPLETED' && job.run_id) {
+        document.getElementById('runBtn').disabled = false;
+        await loadRuns(job.run_id);
+        await loadRunDetail(job.run_id, { scrollToCharts: false });
+      } else if (job.status === 'FAILED') {
+        document.getElementById('runBtn').disabled = false;
+        document.getElementById('jobStatusText').textContent = `Hata: ${job.error}`;
+      } else {
+        setTimeout(pollJob, 250);
+      }
+    }
+
+    async function loadEvents() {
+      const r = await fetch('/api/events?limit=35');
+      const events = await r.json();
+      const box = document.getElementById('eventsBox');
+      box.innerHTML = events.slice().reverse().map(e => {
+        let tagCls = 'ev-tag';
+        if (e.event_type === 'handover') {
+          tagCls += ' ho';
+          radarState.hoPulse = 1.0;
+          if (e.payload && e.payload.to_satellite_id) {
+            radarState.activeSat = e.payload.to_satellite_id;
+          }
+        }
+        if (e.event_type === 'job_completed') tagCls += ' done';
+        return `<div class="ev-item"><span class="${tagCls}">${escapeHtml(e.event_type)}</span>${escapeHtml(JSON.stringify(e.payload))}</div>`;
+      }).join('');
+    }
+
+    function renderHandovers(events) {
+      const hoBox = document.getElementById('handoverBox');
+      if (!events || !events.length) {
+        hoBox.innerHTML = '<div style="color:#8fa4c7;">Bu koşuda handover olayı oluşmadı. (Daha fazla geçiş görmek için <b>Handover Demo</b> ön ayarını deneyebilirsin.)</div>';
+        return;
+      }
+      hoBox.innerHTML = events.map(h => `
+        <div class="ev-item">
+          <span class="ev-tag ho">t=${escapeHtml(h.time_sec)}s</span>
+          <strong>${escapeHtml(h.user_id)}</strong>: ${escapeHtml(h.from_satellite_id)} &rarr; <strong>${escapeHtml(h.to_satellite_id)}</strong>
+          <div style="color:#8fa4c7;font-size:11px;">${escapeHtml(h.reason)}</div>
+        </div>
+      `).join('');
+    }
+
+    function highlightSelectedRun() {
+      document.querySelectorAll('.run-row').forEach(row => {
+        row.classList.toggle('active-run', row.dataset.runId === selectedRunId);
+      });
+    }
+
+    async function loadRunDetail(runId, opts = { scrollToCharts: false }) {
+      if (!runId) return;
+      selectedRunId = String(runId);
+      highlightSelectedRun();
+
+      const r = await fetch(`/api/runs/${encodeURIComponent(selectedRunId)}`);
+      if (!r.ok) {
+        alert('Seçilen koşunun detay verisi yüklenemedi.');
+        return;
+      }
+      const data = await r.json();
+      const s = data.summary || {};
+
+      document.getElementById('kpiCov').textContent = `%${s.coverage_ratio_percent ?? '-'}`;
+      document.getElementById('kpiSnr').textContent = `${s.average_snr_db ?? '-'} dB`;
+      document.getElementById('kpiSnrRange').textContent = `Min: ${s.min_snr_db ?? '-'} dB • Max: ${s.max_snr_db ?? '-'} dB`;
+      document.getElementById('kpiDelay').textContent = `${s.average_delay_ms ?? '-'} ms`;
+      document.getElementById('kpiDoppler').textContent = `Maks. Doppler: ${s.max_abs_doppler_khz ?? '-'} kHz`;
+      document.getElementById('kpiHo').textContent = `${s.total_handovers ?? '-'}`;
+
+      const rid = String(data.run_id || selectedRunId);
+      const orbitVal = (data.request && data.request.constellation && data.request.constellation.orbit_type)
+        || (rid.toUpperCase().includes('MEO') ? 'MEO' : 'LEO');
+      const altVal = (data.request && data.request.constellation && data.request.constellation.altitude_km)
+        || (orbitVal === 'MEO' ? 10000 : 600);
+
+      radarState.orbit = orbitVal;
+      radarState.altitudeKm = altVal;
+      radarState.handovers = s.total_handovers ?? 0;
+      if (data.handover_events && data.handover_events.length) {
+        radarState.activeSat = data.handover_events[data.handover_events.length - 1].to_satellite_id;
+      }
+
+      document.getElementById('activeRunBadge').textContent = `Koşu: ${rid.slice(0, 28)}`;
+      document.getElementById('reproMeta').textContent =
+        `Seed: ${data.seed ?? '-'} • Scenario Hash: ${data.scenario_hash ?? '-'} • Run ID: ${rid || '-'}`;
+
+      renderHandovers(data.handover_events || []);
+      drawLineChart('snrChart', data.time_series || [], 'snr_db', 'SNR Zaman Serisi (dB)', '#38bdf8');
+      drawLineChart('delayChart', data.time_series || [], 'propagation_delay_ms', 'Yayılım Gecikmesi (ms)', '#f59e0b');
+
+      if (opts && opts.scrollToCharts) {
+        document.getElementById('telemetryCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function drawLineChart(canvasId, series, field, title, color) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#e6eefc';
+      ctx.font = 'bold 12px Segoe UI, Arial';
+      ctx.fillText(title, 14, 18);
+
+      if (!Array.isArray(series) || !series.length) {
+        ctx.fillStyle = '#8fa4c7';
+        ctx.font = '12px Segoe UI, Arial';
+        ctx.fillText('Bu kayıt için zaman serisi verisi bulunamadı.', 14, 52);
+        return;
+      }
+
+      const vals = series.map(x => Number(x[field])).filter(v => Number.isFinite(v));
+      if (!vals.length) return;
+
+      const rawMin = Math.min(...vals);
+      const rawMax = Math.max(...vals);
+      const span = Math.max(1e-4, rawMax - rawMin);
+      const minV = rawMin - span * 0.1;
+      const maxV = rawMax + span * 0.1;
+
+      const padL = 42, padR = 14, padT = 30, padB = 26;
+      const w = canvas.width - padL - padR;
+      const h = canvas.height - padT - padB;
+
+      ctx.strokeStyle = '#1e2f4d';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 4; g++) {
+        const gy = padT + (g / 4) * h;
+        ctx.beginPath();
+        ctx.moveTo(padL, gy);
+        ctx.lineTo(padL + w, gy);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#33486e';
+      ctx.strokeRect(padL, padT, w, h);
+
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      series.forEach((pt, idx) => {
+        const val = Number(pt[field]);
+        if (!Number.isFinite(val)) return;
+        const x = padL + (idx / Math.max(1, series.length - 1)) * w;
+        const y = padT + h - ((val - minV) / (maxV - minV)) * h;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      series.forEach((pt, idx) => {
+        const val = Number(pt[field]);
+        if (pt.handover_occurred && Number.isFinite(val)) {
+          const x = padL + (idx / Math.max(1, series.length - 1)) * w;
+          const y = padT + h - ((val - minV) / (maxV - minV)) * h;
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      ctx.fillStyle = '#8fa4c7';
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillText(maxV.toFixed(1), 4, padT + 6);
+      ctx.fillText(minV.toFixed(1), 4, padT + h);
+      ctx.fillText('t=0s', padL, canvas.height - 8);
+      ctx.fillText(`t=${series[series.length - 1].time_sec}s`, padL + w - 48, canvas.height - 8);
+    }
+
+    function animateRadar() {
+      const canvas = document.getElementById('radarCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const speed = radarState.orbit === 'MEO' ? 0.008 : 0.022;
+      radarState.phase += speed;
+      radarState.hoPulse = Math.max(0, radarState.hoPulse - 0.025);
+
+      const cx = canvas.width / 2;
+      const groundY = canvas.height - 34;
+      const orbitR = radarState.orbit === 'MEO' ? 118 : 88;
+
+      ctx.fillStyle = '#e6eefc';
+      ctx.font = 'bold 12px Segoe UI, Arial';
+      ctx.fillText(`Gökyüzü Radarı (${radarState.orbit} • ${radarState.altitudeKm} km)`, 12, 18);
+
+      ctx.strokeStyle = radarState.hoPulse > 0 ? '#f59e0b' : '#253b61';
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(cx, groundY + 45, orbitR + 45, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = '#33486e';
+      ctx.beginPath();
+      ctx.moveTo(20, groundY);
+      ctx.lineTo(canvas.width - 20, groundY);
+      ctx.stroke();
+
+      const satAngles = [-0.65, 0.0, 0.65].map(off => radarState.phase + off);
+      let activeIdx = 1;
+      let bestDist = Infinity;
+
+      satAngles.forEach((ang, i) => {
+        const sx = cx + Math.sin(ang) * orbitR;
+        const sy = groundY - Math.cos(ang) * (orbitR * 0.78);
+        const dist = Math.hypot(sx - cx, sy - groundY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          activeIdx = i;
+        }
+      });
+
+      satAngles.forEach((ang, i) => {
+        const sx = cx + Math.sin(ang) * orbitR;
+        const sy = groundY - Math.cos(ang) * (orbitR * 0.78);
+        const isActive = i === activeIdx;
+
+        if (isActive) {
+          ctx.strokeStyle = radarState.hoPulse > 0 ? '#f59e0b' : '#22c55e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, groundY);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isActive ? '#38bdf8' : '#64748b';
+        ctx.beginPath();
+        ctx.arc(sx, sy, isActive ? 7 : 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isActive ? '#e6eefc' : '#8fa4c7';
+        ctx.font = '10px Consolas, monospace';
+        ctx.fillText(isActive ? `SAT-${i + 1} (AKTİF)` : `SAT-${i + 1}`, sx - 24, sy - 11);
+      });
+
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(cx, groundY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillText(`Yer İstasyonu • Handover: ${radarState.handovers}`, 12, canvas.height - 10);
+
+      requestAnimationFrame(animateRadar);
+    }
+
+    async function loadRuns(preferredRunId = null) {
+      const r = await fetch('/api/runs');
+      const runs = await r.json();
+      const el = document.getElementById('runsList');
+      if (!runs.length) {
+        el.innerHTML = '<div style="color:#8fa4c7;">Henüz kayıtlı çalıştırma yok.</div>';
+        return;
+      }
+
+      const targetRunId = preferredRunId || selectedRunId || (runs[0] && runs[0].run_id);
+      if (!selectedRunId && targetRunId) {
+        await loadRunDetail(targetRunId, { scrollToCharts: false });
+      }
+
+      el.innerHTML = runs.slice(0, 30).map(item => {
+        const rid = String(item.run_id || '');
+        const safeRidAttr = escapeHtml(rid);
+        const encodedRid = encodeURIComponent(rid);
+        return `
+          <div class="run-row ${rid === selectedRunId ? 'active-run' : ''}" data-run-id="${safeRidAttr}">
+            <div>
+              <strong>${escapeHtml(rid)}</strong><br/>
+              <span style="color:#8fa4c7;">Motor: ${escapeHtml(item.engine_name || '-')} • Seed: ${escapeHtml(item.seed ?? '-')} • Hash: ${escapeHtml(item.scenario_hash || '-')}</span>
+            </div>
+            <div>
+              <a class="link-btn" href="#" data-action="charts" data-run-id="${safeRidAttr}">Grafikler</a>
+              <a class="link-btn" href="/api/runs/${encodedRid}/report?fmt=md" target="_blank">MD Rapor</a>
+              <a class="link-btn" href="/api/runs/${encodedRid}/report?fmt=html" target="_blank">HTML Rapor</a>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.querySelectorAll('a[data-action="charts"]').forEach(link => {
+        link.addEventListener('click', ev => {
+          ev.preventDefault();
+          loadRunDetail(link.dataset.runId, { scrollToCharts: true });
+        });
+      });
+
+      const details = await Promise.all(
+        runs.slice(0, 25).map(x => {
+          const rid = x && x.run_id;
+          if (!rid) return Promise.resolve(null);
+          return fetch(`/api/runs/${encodeURIComponent(rid)}`).then(res => res.ok ? res.json() : null).catch(() => null);
+        })
+      );
+      const valid = details.filter(d => d && typeof d === 'object');
+      const getOrbit = (d) =>
+        String(
+          d.run_id ||
+          (d.request && d.request.constellation && d.request.constellation.orbit_type) ||
+          d.scenario_id ||
+          ''
+        ).toUpperCase();
+
+      const latestLeo = valid.find(d => getOrbit(d).includes('LEO'));
+      const latestMeo = valid.find(d => getOrbit(d).includes('MEO'));
+
+      const cmpBody = document.getElementById('leoMeoCompareBody');
+      if (latestLeo && latestMeo && latestLeo.summary && latestMeo.summary) {
+        cmpBody.innerHTML = `
+          <tr><td>Ort. Gecikme</td><td>${escapeHtml(latestLeo.summary.average_delay_ms)} ms</td><td>${escapeHtml(latestMeo.summary.average_delay_ms)} ms</td></tr>
+          <tr><td>Maks. Doppler</td><td>${escapeHtml(latestLeo.summary.max_abs_doppler_khz)} kHz</td><td>${escapeHtml(latestMeo.summary.max_abs_doppler_khz)} kHz</td></tr>
+          <tr><td>Ort. SNR</td><td>${escapeHtml(latestLeo.summary.average_snr_db)} dB</td><td>${escapeHtml(latestMeo.summary.average_snr_db)} dB</td></tr>
+          <tr><td>Handover</td><td>${escapeHtml(latestLeo.summary.total_handovers)}</td><td>${escapeHtml(latestMeo.summary.total_handovers)}</td></tr>
+        `;
+      }
+    }
+
+    checkEngines();
+    loadRuns();
+    loadEvents();
+    animateRadar();
+  </script>
+</body>
+</html>
