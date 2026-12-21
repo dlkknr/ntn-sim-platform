@@ -1,29 +1,37 @@
 function run_ntn_simulation(request_json_path, result_json_path)
-% Sürümlü JSON sözleşmesini (v1.0.0) okur, LEO/MEO bağlantı bütçesi,
-% gecikme, Doppler ve handover metriklerini hesaplar ve result.json yazar.
+% Sürümlü JSON sözleşmesini (v1.0.0) okur, ECI->ECEF yörünge geometrisi,
+% bağlantı bütçesi, gecikme, Doppler ve handover metriklerini hesaplar.
 
-    raw_text = fileread(request_json_path);
+    raw_text = fileread(char(request_json_path));
     req = jsondecode(raw_text);
 
-    if isfield(req, 'seed')
+    if isfield(req, 'seed') && ~isempty(req.seed)
         rng(req.seed, 'twister');
     else
         rng(42, 'twister');
     end
 
-    earth_radius_km = 6371.0;
-    c_km_s = 299792.458;
+    earth_radius_km = 6378.137;       % WGS84 ekvator yarıçapı
+    mu_km3_s2 = 398600.4418;          % Dünya yerçekimi parametresi
+    c_km_s = 299792.458;              % Işık hızı
+    omega_earth = 7.2921150e-5;       % rad/s (Dünya dönüş hızı)
 
     alt_km = req.constellation.altitude_km;
     r_orb = earth_radius_km + alt_km;
-    mu = 398600.4418;
-    omega = sqrt(mu / (r_orb ^ 3));
+    omega_orb = sqrt(mu_km3_s2 / (r_orb ^ 3));
 
-    num_planes = req.constellation.num_planes;
-    sats_per_plane = req.constellation.sats_per_plane;
-    total_sats = max(1, num_planes * sats_per_plane);
+    inc_deg = 53.0;
+    if isfield(req.constellation, 'inclination_deg')
+        inc_deg = req.constellation.inclination_deg;
+    end
+    inc_rad = deg2rad(inc_deg);
+
+    num_planes = max(1, req.constellation.num_planes);
+    sats_per_plane = max(1, req.constellation.sats_per_plane);
+    total_sats = num_planes * sats_per_plane;
 
     freq_hz = req.constellation.carrier_freq_ghz * 1e9;
+    lambda_m = (c_km_s * 1e3) / freq_hz;
     tx_dbw = req.constellation.tx_power_dbw;
     rx_gain_dbi = req.constellation.rx_antenna_gain_dbi;
     noise_dbw = -228.6 + 10*log10(290.0) + 10*log10(20e6);
@@ -38,7 +46,9 @@ function run_ntn_simulation(request_json_path, result_json_path)
         rain_rate = req.rain_rate_mm_hr;
     end
 
-    steps = 0:req.time_step_sec:req.duration_sec;
+    dt_s = req.time_step_sec;
+    steps = 0:dt_s:req.duration_sec;
+
     users = req.ground_users;
     if isstruct(users)
         num_users = numel(users);
@@ -50,10 +60,13 @@ function run_ntn_simulation(request_json_path, result_json_path)
     ho_cell = {};
 
     active_sat = strings(1, num_users);
-    last_snr = ones(1, num_users) * (-999.0);
+    active_snr = NaN(1, num_users); % [1. YER] last_snr yerine aktif uydunun SNR'si
 
     for i = 1:numel(steps)
         t_sec = steps(i);
+        theta_gmst = omega_earth * t_sec;
+        R3_gmst = [cos(theta_gmst) sin(theta_gmst) 0; -sin(theta_gmst) cos(theta_gmst) 0; 0 0 1];
+
         for u = 1:num_users
             if isstruct(users)
                 usr = users(u);
@@ -61,22 +74,44 @@ function run_ntn_simulation(request_json_path, result_json_path)
                 usr = users;
             end
 
+            lat_rad = deg2rad(usr.lat_deg);
+            lon_rad = deg2rad(usr.lon_deg);
+            u_ecef = earth_radius_km * [cos(lat_rad)*cos(lon_rad); cos(lat_rad)*sin(lon_rad); sin(lat_rad)];
+            up_unit = u_ecef / norm(u_ecef);
+
             best_elev = -90.0;
             best_range = r_orb;
-            best_vel = 0.0;
+            best_vel_los = 0.0;
             best_sat = sprintf('%s-SAT-001', req.constellation.orbit_type);
 
             for s = 1:total_sats
-                phase = (2*pi*(s-1)/total_sats) + omega * t_sec + (u-1)*0.35;
-                psi = abs(sin(phase)) * 0.45;
-                slant_r = sqrt(max(1.0, earth_radius_km^2 + r_orb^2 - 2*earth_radius_km*r_orb*cos(psi)));
-                elev = max(-15.0, min(90.0, 90.0 - abs(cos(phase))*85.0));
-                vel = r_orb * omega * cos(phase) * 0.35;
+                plane_idx = floor((s - 1) / sats_per_plane);
+                sat_idx = mod(s - 1, sats_per_plane);
 
-                if elev > best_elev
-                    best_elev = elev;
-                    best_range = slant_r;
-                    best_vel = vel;
+                raan = 2*pi * plane_idx / num_planes;
+                nu = 2*pi * sat_idx / sats_per_plane + omega_orb * t_sec;
+
+                R3_raan = [cos(raan) -sin(raan) 0; sin(raan) cos(raan) 0; 0 0 1];
+                R1_inc  = [1 0 0; 0 cos(inc_rad) -sin(inc_rad); 0 sin(inc_rad) cos(inc_rad)];
+
+                pos_orb = [r_orb*cos(nu); r_orb*sin(nu); 0];
+                vel_orb = r_orb * omega_orb * [-sin(nu); cos(nu); 0];
+
+                pos_ecef = R3_gmst * (R3_raan * R1_inc * pos_orb);
+                vel_eci_rot = R3_raan * R1_inc * vel_orb;
+                vel_ecef = R3_gmst * vel_eci_rot - cross([0; 0; omega_earth], pos_ecef);
+
+                rho_vec = pos_ecef - u_ecef;
+                rho = norm(rho_vec);
+                los_unit = rho_vec / max(rho, 1e-6);
+
+                elev_deg = rad2deg(asin(max(-1, min(1, dot(los_unit, up_unit)))));
+                v_los = dot(vel_ecef, los_unit);
+
+                if elev_deg > best_elev
+                    best_elev = elev_deg;
+                    best_range = rho;
+                    best_vel_los = v_los;
                     best_sat = sprintf('%s-SAT-%03d', req.constellation.orbit_type, s);
                 end
             end
@@ -88,12 +123,14 @@ function run_ntn_simulation(request_json_path, result_json_path)
             is_cov = best_elev >= min_el;
 
             delay_ms = (best_range / c_km_s) * 1000.0;
-            doppler_khz = (best_vel * 1000.0 / 299792458.0) * freq_hz / 1000.0;
-            lambda_m = 299792458.0 / freq_hz;
-            fspl_db = 20.0 * log10(4.0 * pi * max(1000.0, best_range*1000.0) / lambda_m);
+            doppler_khz = -(best_vel_los * 1e3 / (c_km_s * 1e3)) * freq_hz / 1e3;
 
-            extra_loss = max(0.0, (rain_rate^0.72) * 0.25 + randn()*0.5);
-            total_loss = fspl_db + extra_loss;
+            fspl_db = 20.0 * log10(4.0 * pi * max(1000.0, best_range*1000.0) / lambda_m);
+            elev_factor = 1.0 / max(sin(deg2rad(max(best_elev, 5.0))), 0.08);
+            rain_loss_db = (rain_rate ^ 0.72) * 0.18 * elev_factor;
+            shadow_db = 0.5 * randn();
+            total_loss = fspl_db + rain_loss_db + max(-1.0, shadow_db);
+
             rx_dbw = tx_dbw + rx_gain_dbi - total_loss;
             snr_db = rx_dbw - noise_dbw;
 
@@ -101,11 +138,16 @@ function run_ntn_simulation(request_json_path, result_json_path)
             prev_sat_val = '';
             uid_str = string(usr.user_id);
 
+            % [2. YER] Güncel handover ve histerezis bloğu
             if is_cov
                 if strlength(active_sat(u)) == 0
                     active_sat(u) = string(best_sat);
-                elseif active_sat(u) ~= string(best_sat)
-                    if (snr_db - last_snr(u)) >= hysteresis_db
+                    active_snr(u) = snr_db;
+                elseif active_sat(u) == string(best_sat)
+                    active_snr(u) = snr_db;
+                else
+                    prev_snr_val = active_snr(u);
+                    if isnan(prev_snr_val) || (snr_db - prev_snr_val) >= hysteresis_db
                         ho_occurred = true;
                         prev_sat_val = char(active_sat(u));
                         ho_item = struct( ...
@@ -114,16 +156,17 @@ function run_ntn_simulation(request_json_path, result_json_path)
                             'from_satellite_id', prev_sat_val, ...
                             'to_satellite_id', best_sat, ...
                             'reason', 'SNR hysteresis threshold exceeded', ...
-                            'snr_before_db', round(last_snr(u), 2), ...
+                            'snr_before_db', round(prev_snr_val, 2), ...
                             'snr_after_db', round(snr_db, 2) ...
                         );
                         ho_cell{end+1} = ho_item; %#ok<AGROW>
                         active_sat(u) = string(best_sat);
+                        active_snr(u) = snr_db;
                     end
                 end
-                last_snr(u) = snr_db;
             else
                 active_sat(u) = "";
+                active_snr(u) = NaN;
             end
 
             item = struct( ...
@@ -179,7 +222,7 @@ function run_ntn_simulation(request_json_path, result_json_path)
     out_struct = struct( ...
         'schema_version', req.schema_version, ...
         'engine_name', 'MATLAB-Engine', ...
-        'engine_version', '1.0.0', ...
+        'engine_version', '1.1.0', ...
         'scenario_id', req.scenario_id, ...
         'scenario_hash', '', ...
         'seed', req.seed, ...
@@ -187,7 +230,7 @@ function run_ntn_simulation(request_json_path, result_json_path)
         'summary', summary_struct, ...
         'time_series', {ts_cell}, ...
         'handover_events', {ho_out}, ...
-        'metadata', struct('source', 'run_ntn_simulation.m') ...
+        'metadata', struct('source', 'run_ntn_simulation.m', 'orbit_frame', 'ECI->ECEF(GMST)') ...
     );
 
     fid = fopen(char(result_json_path), 'w');
