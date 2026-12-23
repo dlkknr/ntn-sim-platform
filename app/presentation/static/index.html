@@ -599,8 +599,6 @@
 
       const covPct = s.coverage_ratio_percent ?? (s.coverage_ratio != null ? (Number(s.coverage_ratio) <= 1 ? Number(s.coverage_ratio) * 100 : Number(s.coverage_ratio)).toFixed(1) : null);
       const avgSnr = s.avg_snr_db ?? s.average_snr_db ?? null;
-      const covPct = s.coverage_ratio_percent ?? (s.coverage_ratio != null ? (Number(s.coverage_ratio) <= 1 ? Number(s.coverage_ratio) * 100 : Number(s.coverage_ratio)).toFixed(1) : null);
-      const avgSnr = s.avg_snr_db ?? s.average_snr_db ?? null;
       document.getElementById('kpiCov').textContent = `%${covPct ?? '-'}`;
       document.getElementById('kpiSnr').textContent = `${avgSnr != null ? Number(avgSnr).toFixed(2) : '-'} dB`;
       document.getElementById('kpiSnrRange').textContent = `Min: ${s.min_snr_db ?? '-'} dB • Max: ${s.max_snr_db ?? '-'} dB`;
