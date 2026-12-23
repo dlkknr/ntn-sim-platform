@@ -3,11 +3,12 @@ from __future__ import annotations
 import glob
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from app.domain.contracts import (
     CURRENT_SCHEMA_VERSION,
@@ -70,6 +71,82 @@ class MatlabEngineAdapter(SimulationEnginePort):
             ensure_ascii=False,
         ).encode("utf-8")
         return hashlib.sha256(payload).hexdigest()
+
+    @staticmethod
+    def _to_finite_float(value: Any) -> Optional[float]:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return None
+        return num if math.isfinite(num) else None
+
+    @classmethod
+    def _normalize_summary(cls, raw_result: dict[str, Any]) -> None:
+        summary = raw_result.get("summary")
+        if not isinstance(summary, dict):
+            summary = {}
+            raw_result["summary"] = summary
+
+        time_series = raw_result.get("time_series")
+        items = time_series if isinstance(time_series, list) else []
+
+        covered_flags: list[bool] = []
+        snr_values: list[float] = []
+        delay_values: list[float] = []
+        abs_doppler_values: list[float] = []
+        handover_count = 0
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if "is_covered" in item:
+                covered_flags.append(bool(item.get("is_covered")))
+            snr = cls._to_finite_float(item.get("snr_db"))
+            if snr is not None:
+                snr_values.append(snr)
+            delay = cls._to_finite_float(item.get("propagation_delay_ms"))
+            if delay is not None:
+                delay_values.append(delay)
+            doppler = cls._to_finite_float(item.get("doppler_shift_khz"))
+            if doppler is not None:
+                abs_doppler_values.append(abs(doppler))
+            if bool(item.get("handover_occurred")):
+                handover_count += 1
+
+        # coverage_ratio (0.0 - 1.0)
+        existing_ratio = cls._to_finite_float(summary.get("coverage_ratio"))
+        pct_ratio = cls._to_finite_float(summary.get("coverage_ratio_percent"))
+        if existing_ratio is None or (existing_ratio == 0.0 and covered_flags and any(covered_flags)):
+            if pct_ratio is not None:
+                summary["coverage_ratio"] = round(pct_ratio / 100.0, 4)
+            elif covered_flags:
+                summary["coverage_ratio"] = round(sum(covered_flags) / len(covered_flags), 4)
+            else:
+                summary["coverage_ratio"] = 0.0
+
+        # avg_snr_db
+        existing_avg_snr = cls._to_finite_float(summary.get("avg_snr_db"))
+        matlab_avg_snr = cls._to_finite_float(summary.get("average_snr_db"))
+        if existing_avg_snr is None:
+            if matlab_avg_snr is not None:
+                summary["avg_snr_db"] = round(matlab_avg_snr, 2)
+            elif snr_values:
+                summary["avg_snr_db"] = round(sum(snr_values) / len(snr_values), 2)
+
+        # Eksik kalan diğer özet alanları için güvenli yedekler
+        if cls._to_finite_float(summary.get("min_snr_db")) is None and snr_values:
+            summary["min_snr_db"] = round(min(snr_values), 2)
+        if cls._to_finite_float(summary.get("max_snr_db")) is None and snr_values:
+            summary["max_snr_db"] = round(max(snr_values), 2)
+        if cls._to_finite_float(summary.get("average_delay_ms")) is None and delay_values:
+            summary["average_delay_ms"] = round(sum(delay_values) / len(delay_values), 2)
+        if cls._to_finite_float(summary.get("max_abs_doppler_khz")) is None and abs_doppler_values:
+            summary["max_abs_doppler_khz"] = round(max(abs_doppler_values), 2)
+        if summary.get("total_handovers") is None:
+            events = raw_result.get("handover_events")
+            summary["total_handovers"] = len(events) if isinstance(events, list) else handover_count
 
     def run_simulation(
         self,
@@ -144,5 +221,7 @@ class MatlabEngineAdapter(SimulationEnginePort):
             raw_result = json.loads(res_path.read_text(encoding="utf-8"))
             if not raw_result.get("scenario_hash"):
                 raw_result["scenario_hash"] = scenario_hash
+
+            self._normalize_summary(raw_result)
 
             return SimulationResultContract.model_validate(raw_result)
